@@ -10,6 +10,7 @@ pub struct Config {
     pub lang: Lang,
     /// Fator de escala; `None` segue o DPI do sistema.
     pub scale: Option<f32>,
+    /// Vale para o fundo (painel e cartões); textos e gráficos ficam opacos.
     pub opacity: f32,
     pub interval_ms: u64,
 }

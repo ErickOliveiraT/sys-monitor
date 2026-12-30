@@ -42,7 +42,7 @@ Optional file `~/.config/sys-monitor/config`, read at startup:
 ```ini
 language = en        # en (default) or pt
 scale = 1.25         # default: follows the system DPI
-opacity = 0.92       # from 0.1 to 1.0
+opacity = 0.92       # background only, from 0.1 to 1.0
 interval_ms = 1000   # time between readings
 ```
 

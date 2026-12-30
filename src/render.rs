@@ -29,7 +29,7 @@ const CLOSE: f32 = 22.0;
 // as demais cores ficam em cartões separados, sempre com rótulo.
 const BACKGROUND: u32 = 0x0e1016;
 const SURFACE: u32 = 0x181b23;
-const GRID: u32 = 0x2a2e39;
+const BUTTON: u32 = 0x2a2e39;
 const INK: u32 = 0xf0f1f4;
 const INK_2: u32 = 0x9ea3b0;
 const CPU: u32 = 0x338ced;
@@ -109,7 +109,9 @@ pub fn render(view: &View) -> Pixmap {
         view,
         tooltip: None,
     };
+    // A opacidade entra antes do conteúdo: textos e gráficos ficam nítidos.
     c.background();
+    fade(&mut c.pm, view.opacity);
     c.header();
     let mut y = HEADER;
     c.cpu(y);
@@ -119,6 +121,16 @@ pub fn render(view: &View) -> Pixmap {
     c.disk(y);
     c.draw_tooltip();
     c.pm
+}
+
+/// Aplica a opacidade a tudo o que já foi desenhado.
+/// Com alfa pré-multiplicado, basta escalar os quatro canais.
+fn fade(pm: &mut Pixmap, opacity: f32) {
+    if opacity < 1.0 {
+        for byte in pm.data_mut() {
+            *byte = (*byte as f32 * opacity).round() as u8;
+        }
+    }
 }
 
 pub fn pixel_size(m: &Metrics, scale: f32) -> (u32, u32) {
@@ -217,10 +229,17 @@ impl Canvas<'_> {
     fn background(&mut self) {
         let h = height(self.view.metrics);
         let r = Rect { x: 0.0, y: 0.0, w: WIDTH, h };
-        self.round_rect(r, 22.0, rgba(BACKGROUND, self.view.opacity));
+        self.round_rect(r, 22.0, rgb(BACKGROUND));
         let inset = Rect { x: 0.5, y: 0.5, w: WIDTH - 1.0, h: h - 1.0 };
         if let Some(p) = rounded(inset, 21.5, 21.5) {
             self.stroke(&p, rgba(0xffffff, 0.10), 1.0);
+        }
+        let m = self.view.metrics;
+        let mut y = HEADER;
+        for h in [cpu_height(), mem_height(m), disk_height(m)] {
+            let card = Rect { x: MARGIN, y, w: WIDTH - 2.0 * MARGIN, h };
+            self.round_rect(card, 14.0, rgb(SURFACE));
+            y += h + GAP;
         }
     }
 
@@ -231,7 +250,7 @@ impl Canvas<'_> {
             let r = close_rect();
             let active = r.contains(pos);
             let (cx, cy) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
-            self.dot(cx, cy, r.w / 2.0, rgb(if active { CRITICAL } else { GRID }));
+            self.dot(cx, cy, r.w / 2.0, rgb(if active { CRITICAL } else { BUTTON }));
             let d = 3.5;
             self.line((cx - d, cy - d), (cx + d, cy + d), rgb(INK), 1.5);
             self.line((cx - d, cy + d), (cx + d, cy - d), rgb(INK), 1.5);
@@ -244,9 +263,7 @@ impl Canvas<'_> {
         self.text(&host, Face::Bold, 13.5, INNER_X, y, INK);
     }
 
-    fn card(&mut self, y: f32, h: f32, title: &str, color: Option<u32>, detail: &str) {
-        let r = Rect { x: MARGIN, y, w: WIDTH - 2.0 * MARGIN, h };
-        self.round_rect(r, 14.0, rgb(SURFACE));
+    fn card_title(&mut self, y: f32, title: &str, color: Option<u32>, detail: &str) {
         let mut x = INNER_X;
         if let Some(color) = color {
             self.dot(x + 4.0, y + 20.0, 4.0, rgb(color));
@@ -277,7 +294,7 @@ impl Canvas<'_> {
         .into_iter()
         .flatten()
         .collect();
-        self.card(y, cpu_height(), "CPU", Some(CPU), &detail.join("  ·  "));
+        self.card_title(y, "CPU", Some(CPU), &detail.join("  ·  "));
         self.percent_row(y + TITLE_H, &m.cpu, CPU);
 
         let n = m.cores.len();
@@ -311,7 +328,7 @@ impl Canvas<'_> {
     fn memory(&mut self, y: f32) {
         let (m, lang) = (self.view.metrics, self.view.lang);
         let detail = lang.usage(m.memory.used, m.memory.total);
-        self.card(y, mem_height(m), lang.pick("Memory", "Memória"), Some(MEM), &detail);
+        self.card_title(y, lang.pick("Memory", "Memória"), Some(MEM), &detail);
         self.percent_row(y + TITLE_H, &m.mem, MEM);
 
         let (used, total) = (m.memory.swap_used, m.memory.swap_total);
@@ -330,7 +347,7 @@ impl Canvas<'_> {
     fn disk(&mut self, y: f32) {
         let (m, lang) = (self.view.metrics, self.view.lang);
         let (read, write) = lang.pick(("Read", "Write"), ("Leitura", "Gravação"));
-        self.card(y, disk_height(m), lang.pick("Disk", "Disco"), None, "");
+        self.card_title(y, lang.pick("Disk", "Disco"), None, "");
 
         // Legenda com o valor atual de cada série.
         let mut right = INNER_X + INNER_W;
@@ -410,7 +427,8 @@ impl Canvas<'_> {
     fn plot(&mut self, r: Rect, series: &[Series], max: f32, label: impl Fn(&[f32]) -> String) {
         for i in 0..=2 {
             let y = r.y + r.h * i as f32 / 2.0;
-            self.line((r.x, y), (r.x + r.w, y), rgb(GRID), 1.0);
+            // Branco translúcido: discreto com qualquer opacidade de fundo.
+            self.line((r.x, y), (r.x + r.w, y), rgba(0xffffff, 0.09), 1.0);
         }
         let step = r.w / (HISTORY - 1) as f32;
         // As amostras entram pela direita; `age` 0 é a mais recente.
@@ -521,6 +539,14 @@ fn volume_name(mount: &str, lang: Lang) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fade_scales_every_channel() {
+        let mut pm = Pixmap::new(1, 1).unwrap();
+        pm.fill(Color::from_rgba8(200, 100, 0, 255));
+        fade(&mut pm, 0.5);
+        assert_eq!(pm.data(), [100, 50, 0, 128]);
+    }
 
     #[test]
     fn scale_steps() {
