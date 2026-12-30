@@ -1,54 +1,57 @@
 # sys-monitor
 
-Widget de área de trabalho para Linux, escrito em Rust, que mostra o uso de CPU, memória e disco.
+A desktop widget for Linux, written in Rust, that shows CPU, memory and disk usage.
 
-- **CPU:** uso total, histórico, uso por núcleo, frequência média e temperatura
-- **Memória:** uso, histórico e swap
-- **Disco:** leitura e gravação dos discos físicos e ocupação de cada volume, com alerta a partir de 85%
+- **CPU:** total usage, history, per-core usage, average frequency and temperature
+- **Memory:** usage, history and swap
+- **Disk:** read and write rates of the physical disks, and how full each volume is, with a warning from 85%
 
-## Executar
+The widget's interface is in Brazilian Portuguese.
+
+## Run
 
 ```sh
 cargo run --release
 ```
 
-Só é preciso ter o Rust 1.88 ou mais novo. Não há dependência de GTK nem de pacotes `-dev`.
+All you need is Rust 1.88 or newer. There is no dependency on GTK or any `-dev` packages.
 
-## Instalar
+## Install
 
 ```sh
-./install.sh              # copia para ~/.local/bin e inicia junto com a sessão
+./install.sh              # copies to ~/.local/bin and starts the widget at login
 ./install.sh --uninstall
 ```
 
-## Usar
+## Use
 
-- Arraste com o botão esquerdo para mover; a posição fica salva.
-- Passe o mouse sobre os gráficos e núcleos para ver os valores.
-- O botão de fechar aparece no canto superior direito ao passar o mouse.
-- `sys-monitor --reset-position` volta o widget ao canto padrão.
-- `sys-monitor --png arquivo.png` grava uma imagem do widget.
+- Drag with the left button to move the widget; its position is saved.
+- Hover over the charts and cores to see their values.
+- The close button appears in the top right corner on hover.
+- `sys-monitor --reset-position` moves the widget back to its default corner.
+- `sys-monitor --png file.png` saves an image of the widget.
 
-## Configurar
+## Configure
 
-Arquivo opcional `~/.config/sys-monitor/config`, lido ao iniciar:
+Optional file `~/.config/sys-monitor/config`, read at startup:
 
 ```ini
-scale = 1.25         # padrão: segue o DPI do sistema
-opacity = 0.92       # de 0.1 a 1.0
-interval_ms = 1000   # intervalo entre leituras
+scale = 1.25         # default: follows the system DPI
+opacity = 0.92       # from 0.1 to 1.0
+interval_ms = 1000   # time between readings
 ```
 
-## Compatibilidade
+## Compatibility
 
-Usa uma janela X11 do tipo `DESKTOP`, que fica abaixo das outras janelas e em todas as áreas de trabalho. Em sessões Wayland, precisa do Xwayland. Compositores que não seguem as dicas de janela do X11, como os de janelas lado a lado, podem exigir uma regra própria.
+The widget uses an X11 window of type `DESKTOP`, which stays below other windows and shows on every workspace. Wayland sessions need Xwayland. Compositors that don't follow X11 window hints, such as tiling ones, may need a rule of their own.
 
-## Código
+## Code
 
-| Arquivo | Função |
+| File | Purpose |
 |---|---|
-| `src/metrics.rs` | leitura de `/proc` e `/sys` |
-| `src/render.rs` | desenho do widget |
-| `src/text.rs` | fontes e texto |
-| `src/window.rs` | janela X11 |
-| `src/config.rs` | configuração e posição salva |
+| `src/main.rs` | command line and event loop |
+| `src/metrics.rs` | reads `/proc` and `/sys` |
+| `src/render.rs` | draws the widget |
+| `src/text.rs` | fonts and text |
+| `src/window.rs` | X11 window |
+| `src/config.rs` | configuration and saved position |
