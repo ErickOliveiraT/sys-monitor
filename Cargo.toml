@@ -1,0 +1,17 @@
+[package]
+name = "sys-monitor"
+version = "0.1.0"
+edition = "2024"
+description = "Widget de área de trabalho para Linux com uso de CPU, memória e disco"
+
+[dependencies]
+ab_glyph = "0.2"
+fontdb = "0.24"
+rustix = { version = "1", features = ["event", "fs", "system"] }
+tiny-skia = "0.12"
+x11rb = { version = "0.14", features = ["randr", "resource_manager"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

@@ -1,0 +1,90 @@
+//! Configuração (`~/.config/sys-monitor/config`) e posição salva da janela.
+
+use std::path::PathBuf;
+use std::{env, fs, io};
+
+#[derive(Debug, PartialEq)]
+pub struct Config {
+    /// Fator de escala; `None` segue o DPI do sistema.
+    pub scale: Option<f32>,
+    pub opacity: f32,
+    pub interval_ms: u64,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Config { scale: None, opacity: 0.92, interval_ms: 1000 }
+    }
+}
+
+impl Config {
+    pub fn load() -> Self {
+        let text = config_path().and_then(|p| fs::read_to_string(p).ok());
+        let (config, warnings) = Self::parse(&text.unwrap_or_default());
+        for w in warnings {
+            eprintln!("sys-monitor: configuração ignorada: {w}");
+        }
+        config
+    }
+
+    /// Formato `chave = valor`, com `#` para comentários.
+    fn parse(text: &str) -> (Self, Vec<String>) {
+        let mut c = Config::default();
+        let mut warnings = Vec::new();
+        for line in text.lines() {
+            let line = line.split('#').next().unwrap_or("").trim();
+            if line.is_empty() {
+                continue;
+            }
+            let (key, value) = line.split_once('=').unwrap_or((line, ""));
+            let number = value.trim().parse::<f32>().ok().filter(|n| n.is_finite());
+            match (key.trim(), number) {
+                ("scale", Some(n)) => c.scale = Some(n.clamp(0.5, 4.0)),
+                ("opacity", Some(n)) => c.opacity = n.clamp(0.1, 1.0),
+                ("interval_ms", Some(n)) => c.interval_ms = n.clamp(250.0, 60_000.0) as u64,
+                _ => warnings.push(line.to_string()),
+            }
+        }
+        (c, warnings)
+    }
+}
+
+fn base_dir(var: &str, fallback: &str) -> Option<PathBuf> {
+    env::var_os(var)
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| Some(PathBuf::from(env::var_os("HOME")?).join(fallback)))
+        .map(|p| p.join("sys-monitor"))
+}
+
+pub fn config_path() -> Option<PathBuf> {
+    Some(base_dir("XDG_CONFIG_HOME", ".config")?.join("config"))
+}
+
+fn position_path() -> Option<PathBuf> {
+    Some(base_dir("XDG_STATE_HOME", ".local/state")?.join("position"))
+}
+
+pub fn load_position() -> Option<(i32, i32)> {
+    let text = fs::read_to_string(position_path()?).ok()?;
+    let (x, y) = text.trim().split_once(' ')?;
+    Some((x.parse().ok()?, y.parse().ok()?))
+}
+
+pub fn save_position((x, y): (i32, i32)) -> io::Result<()> {
+    let path = position_path().ok_or(io::ErrorKind::NotFound)?;
+    fs::create_dir_all(path.parent().unwrap())?;
+    fs::write(path, format!("{x} {y}\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_clamps_and_warns() {
+        let (c, w) = Config::parse("# oi\nscale = 1.5\nopacity=9 # alto\ninterval_ms = abc\ncor = 1\n");
+        assert_eq!(c, Config { scale: Some(1.5), opacity: 1.0, interval_ms: 1000 });
+        assert_eq!(w, ["interval_ms = abc", "cor = 1"]);
+    }
+}
