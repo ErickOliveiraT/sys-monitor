@@ -7,6 +7,7 @@ use tiny_skia::{
     Pixmap, Point, Shader, SpreadMode, Stroke, Transform,
 };
 
+use crate::i18n::Lang;
 use crate::metrics::{HISTORY, Metrics};
 use crate::text::{Face, Fonts};
 
@@ -92,6 +93,7 @@ fn disk_height(m: &Metrics) -> f32 {
 pub struct View<'a> {
     pub metrics: &'a Metrics,
     pub fonts: &'a Fonts,
+    pub lang: Lang,
     pub hostname: &'a str,
     pub scale: f32,
     pub opacity: f32,
@@ -235,7 +237,7 @@ impl Canvas<'_> {
             self.line((cx - d, cy + d), (cx + d, cy - d), rgb(INK), 1.5);
             right = r.x - 10.0;
         }
-        let uptime = format!("ativo há {}", duration(self.view.metrics.uptime_s));
+        let uptime = self.view.lang.uptime(self.view.metrics.uptime_s);
         self.text_right(&uptime, Face::Regular, 11.5, right, y, INK_2);
         let max = right - self.text_width(&uptime, Face::Regular, 11.5) - 12.0 - INNER_X;
         let host = self.elide(self.view.hostname, Face::Bold, 13.5, max);
@@ -267,9 +269,9 @@ impl Canvas<'_> {
     }
 
     fn cpu(&mut self, y: f32) {
-        let m = self.view.metrics;
+        let (m, lang) = (self.view.metrics, self.view.lang);
         let detail: Vec<String> = [
-            m.freq_ghz.map(|f| format!("{} GHz", decimal(f as f64, 1))),
+            m.freq_ghz.map(|f| format!("{} GHz", lang.decimal(f as f64, 1))),
             m.temp_c.map(|t| format!("{t:.0} °C")),
         ]
         .into_iter()
@@ -301,22 +303,22 @@ impl Canvas<'_> {
             }
             let hit = Rect { x: track.x - gap / 2.0, w: bar + gap, ..track };
             if self.view.hover.is_some_and(|p| hit.contains(p)) {
-                self.tooltip = Some((track.x + bar / 2.0, top, format!("Núcleo {}  ·  {v:.0}%", i + 1)));
+                self.tooltip = Some((track.x + bar / 2.0, top, format!("{} {}  ·  {v:.0}%", lang.pick("Core", "Núcleo"), i + 1)));
             }
         }
     }
 
     fn memory(&mut self, y: f32) {
-        let m = self.view.metrics;
-        let detail = format!("{} de {} GiB", gib(m.memory.used), gib(m.memory.total));
-        self.card(y, mem_height(m), "Memória", Some(MEM), &detail);
+        let (m, lang) = (self.view.metrics, self.view.lang);
+        let detail = lang.usage(m.memory.used, m.memory.total);
+        self.card(y, mem_height(m), lang.pick("Memory", "Memória"), Some(MEM), &detail);
         self.percent_row(y + TITLE_H, &m.mem, MEM);
 
         let (used, total) = (m.memory.swap_used, m.memory.swap_total);
         if total > 0 {
             let base = y + TITLE_H + PLOT_H + 26.0;
             self.text("Swap", Face::Regular, 11.5, INNER_X, base, INK_2);
-            let label = format!("{} de {} GiB", gib(used), gib(total));
+            let label = lang.usage(used, total);
             self.text_right(&label, Face::Regular, 11.5, INNER_X + INNER_W, base, INK_2);
             let x = INNER_X + 44.0;
             let right = INNER_X + INNER_W - self.text_width(&label, Face::Regular, 11.5) - 12.0;
@@ -326,13 +328,14 @@ impl Canvas<'_> {
     }
 
     fn disk(&mut self, y: f32) {
-        let m = self.view.metrics;
-        self.card(y, disk_height(m), "Disco", None, "");
+        let (m, lang) = (self.view.metrics, self.view.lang);
+        let (read, write) = lang.pick(("Read", "Write"), ("Leitura", "Gravação"));
+        self.card(y, disk_height(m), lang.pick("Disk", "Disco"), None, "");
 
         // Legenda com o valor atual de cada série.
         let mut right = INNER_X + INNER_W;
-        for (name, data, color) in [("Gravação", &m.write, WRITE), ("Leitura", &m.read, READ)] {
-            let label = format!("{name} {}", rate(data.back().copied().unwrap_or(0.0)));
+        for (name, data, color) in [(write, &m.write, WRITE), (read, &m.read, READ)] {
+            let label = format!("{name} {}", lang.rate(data.back().copied().unwrap_or(0.0)));
             let w = self.text_width(&label, Face::Regular, 11.0);
             self.text(&label, Face::Regular, 11.0, right - w, y + 24.5, INK_2);
             self.dot(right - w - 8.0, y + 20.5, 3.5, rgb(color));
@@ -347,16 +350,16 @@ impl Canvas<'_> {
             Series { data: &m.write, color: WRITE },
         ];
         self.plot(plot, &series, max, |v| {
-            format!("Leitura {}  ·  Gravação {}", rate(v[0]), rate(v[1]))
+            format!("{read} {}  ·  {write} {}", lang.rate(v[0]), lang.rate(v[1]))
         });
 
         let axis = plot.y + PLOT_H + 14.0;
-        let span = duration_short(HISTORY as f32 * self.view.interval_s);
+        let span = lang.seconds(HISTORY as f32 * self.view.interval_s);
         self.text(&format!("−{span}"), Face::Regular, 10.0, INNER_X, axis, INK_2);
-        let scale = format!("escala: {}", rate(max));
+        let scale = format!("{}: {}", lang.pick("scale", "escala"), lang.rate(max));
         let w = self.text_width(&scale, Face::Regular, 10.0);
         self.text(&scale, Face::Regular, 10.0, INNER_X + (INNER_W - w) / 2.0, axis, INK_2);
-        self.text_right("agora", Face::Regular, 10.0, INNER_X + INNER_W, axis, INK_2);
+        self.text_right(lang.pick("now", "agora"), Face::Regular, 10.0, INNER_X + INNER_W, axis, INK_2);
 
         let mut top = plot.y + PLOT_H + 20.0;
         for v in &m.volumes {
@@ -366,7 +369,7 @@ impl Canvas<'_> {
                 p if p >= 85.0 => Some(WARNING),
                 _ => None,
             };
-            let value = format!("{} de {} GiB  ·  {:.0}%", gib(v.used), gib(v.total), v.percent);
+            let value = format!("{}  ·  {:.0}%", lang.usage(v.used, v.total), v.percent);
             let value_w = self.text_width(&value, Face::Regular, 11.5);
             let mut right = INNER_X + INNER_W;
             self.text_right(&value, Face::Regular, 11.5, right, base, INK_2);
@@ -375,7 +378,7 @@ impl Canvas<'_> {
                 self.alert_icon(right - 6.0, base - 4.0, color);
                 right -= 20.0;
             }
-            let name = self.elide(&volume_name(&v.mount), Face::Regular, 11.5, right - INNER_X);
+            let name = self.elide(&volume_name(&v.mount, lang), Face::Regular, 11.5, right - INNER_X);
             self.text(&name, Face::Regular, 11.5, INNER_X, base, INK);
             let bar = Rect { x: INNER_X, y: base + 7.0, w: INNER_W, h: 6.0 };
             self.meter(bar, v.percent / 100.0, severity.unwrap_or(VOLUME));
@@ -460,8 +463,8 @@ impl Canvas<'_> {
             self.dot(x, y, 4.0, rgb(s.color));
         }
         let when = match age {
-            0 => "agora".to_string(),
-            _ => format!("há {}", duration_short(age as f32 * self.view.interval_s)),
+            0 => self.view.lang.pick("now", "agora").to_string(),
+            _ => self.view.lang.ago(age as f32 * self.view.interval_s),
         };
         self.tooltip = Some((x, r.y, format!("{}  ·  {when}", label(&values))));
     }
@@ -497,26 +500,6 @@ fn rounded(r: Rect, top: f32, bottom: f32) -> Option<Path> {
     p.finish()
 }
 
-fn decimal(v: f64, places: usize) -> String {
-    format!("{v:.places$}").replace('.', ",")
-}
-
-fn gib(bytes: u64) -> String {
-    let v = bytes as f64 / (1u64 << 30) as f64;
-    decimal(v, if v < 99.95 { 1 } else { 0 })
-}
-
-fn rate(bytes_per_s: f32) -> String {
-    let v = bytes_per_s as f64;
-    let (v, unit) = match v {
-        v if v >= 999.5e6 => (v / 1e9, "GB/s"),
-        v if v >= 999.5e3 => (v / 1e6, "MB/s"),
-        v => (v / 1e3, "kB/s"),
-    };
-    let whole = v >= 9.95 || unit == "kB/s" || v.fract() < 0.05;
-    format!("{} {unit}", decimal(v, if whole { 0 } else { 1 }))
-}
-
 /// Arredonda para cima até 1, 2 ou 5 × 10ⁿ, para a escala não oscilar.
 fn nice_ceil(v: f32) -> f32 {
     let base = 10f32.powf(v.log10().floor());
@@ -527,29 +510,10 @@ fn nice_ceil(v: f32) -> f32 {
         .unwrap_or(10.0 * base)
 }
 
-fn duration(s: u64) -> String {
-    let (d, h, m) = (s / 86400, s / 3600 % 24, s / 60 % 60);
-    match (d, h) {
-        (0, 0) => format!("{m} min"),
-        (0, _) => format!("{h} h {m} min"),
-        _ => format!("{d} d {h} h"),
-    }
-}
-
-fn duration_short(s: f32) -> String {
-    if s < 10.0 && s.fract() > 0.05 {
-        format!("{} s", decimal(s as f64, 1))
-    } else if s < 120.0 {
-        format!("{s:.0} s")
-    } else {
-        format!("{:.0} min", s / 60.0)
-    }
-}
-
-fn volume_name(mount: &str) -> String {
+fn volume_name(mount: &str, lang: Lang) -> String {
     match mount {
-        "/" => "Sistema  /".to_string(),
-        "/home" => "Pessoal  /home".to_string(),
+        "/" => format!("{}  /", lang.pick("System", "Sistema")),
+        "/home" => format!("{}  /home", lang.pick("Home", "Pessoal")),
         m => m.rsplit('/').next().unwrap_or(m).to_string(),
     }
 }
@@ -557,18 +521,6 @@ fn volume_name(mount: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn formatting() {
-        assert_eq!(rate(0.0), "0 kB/s");
-        assert_eq!(rate(1_500_000.0), "1,5 MB/s");
-        assert_eq!(rate(1_000_000.0), "1 MB/s");
-        assert_eq!(rate(2.5e9), "2,5 GB/s");
-        assert_eq!(gib(15 << 29), "7,5");
-        assert_eq!(gib(466 << 30), "466");
-        assert_eq!(duration(59 * 60), "59 min");
-        assert_eq!(duration(90_000), "1 d 1 h");
-    }
 
     #[test]
     fn scale_steps() {

@@ -2,6 +2,7 @@
 
 use ab_glyph::{Font, FontVec, PxScale, ScaleFont, VariableFont, point};
 use fontdb::{Database, Family, Query, Source, Weight};
+use crate::i18n::Lang;
 use tiny_skia::{Color, Pixmap, PremultipliedColorU8};
 
 const FAMILIES: [&str; 6] = ["Inter", "Ubuntu Sans", "Ubuntu", "Cantarell", "Noto Sans", "DejaVu Sans"];
@@ -18,7 +19,7 @@ pub struct Fonts {
 }
 
 impl Fonts {
-    pub fn load() -> Result<Self, String> {
+    pub fn load(lang: Lang) -> Result<Self, String> {
         let mut db = Database::new();
         db.load_system_fonts();
         let load = |weight: u16| -> Option<FontVec> {
@@ -38,7 +39,10 @@ impl Fonts {
             font.set_variation(b"wght", weight as f32);
             Some(font)
         };
-        let err = || "nenhuma fonte utilizável encontrada no sistema".to_string();
+        let err = || {
+            lang.pick("no usable font found on the system", "nenhuma fonte utilizável encontrada no sistema")
+                .to_string()
+        };
         Ok(Fonts {
             regular: load(400).ok_or_else(err)?,
             bold: load(600).ok_or_else(err)?,

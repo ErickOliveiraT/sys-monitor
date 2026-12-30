@@ -12,6 +12,8 @@ use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
 use x11rb::{COPY_DEPTH_FROM_PARENT, COPY_FROM_PARENT, CURRENT_TIME, NONE};
 
+use crate::i18n::Lang;
+
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 x11rb::atom_manager! {
@@ -60,9 +62,15 @@ pub struct Window {
 
 impl Window {
     /// Retorna `None` se já houver outra instância em execução.
-    pub fn open() -> Result<Option<Self>> {
+    pub fn open(lang: Lang) -> Result<Option<Self>> {
         let (conn, screen_num) = x11rb::connect(None)
-            .map_err(|e| format!("não foi possível conectar ao servidor X (DISPLAY): {e}"))?;
+            .map_err(|e| {
+                let msg = lang.pick(
+                    "could not connect to the X server (DISPLAY)",
+                    "não foi possível conectar ao servidor X (DISPLAY)",
+                );
+                format!("{msg}: {e}")
+            })?;
         let atoms = Atoms::new(&conn)?.reply()?;
         let instance = atoms._SYS_MONITOR_INSTANCE;
         if conn.get_selection_owner(instance)?.reply()?.owner != NONE {

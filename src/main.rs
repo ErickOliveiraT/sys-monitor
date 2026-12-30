@@ -1,4 +1,5 @@
 mod config;
+mod i18n;
 mod metrics;
 mod render;
 mod text;
@@ -19,7 +20,26 @@ use render::View;
 use text::Fonts;
 use window::{Monitor, Window};
 
-const HELP: &str = "\
+const HELP_EN: &str = "\
+sys-monitor: desktop widget showing CPU, memory and disk usage
+
+Usage: sys-monitor [OPTION]
+
+  --reset-position   move the widget back to the top right of the primary monitor
+  --png FILE         save an image of the widget and exit (takes about 6 s)
+  -h, --help         show this help
+  -V, --version      show the version
+
+Drag with the left button to move the widget. Hover to see details and the
+close button.
+
+Configuration: ~/.config/sys-monitor/config
+  language = en        # en (default) or pt
+  scale = 1.25         # default: follows the system DPI
+  opacity = 0.92       # from 0.1 to 1.0
+  interval_ms = 1000   # time between readings";
+
+const HELP_PT: &str = "\
 sys-monitor: widget de área de trabalho com uso de CPU, memória e disco
 
 Uso: sys-monitor [OPÇÃO]
@@ -33,6 +53,7 @@ Arraste com o botão esquerdo para mover. Passe o mouse para ver os detalhes e o
 botão de fechar.
 
 Configuração: ~/.config/sys-monitor/config
+  language = pt        # en (padrão) ou pt
   scale = 1.25         # padrão: segue o DPI do sistema
   opacity = 0.92       # de 0.1 a 1.0
   interval_ms = 1000   # intervalo entre leituras";
@@ -42,19 +63,23 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let config = Config::load();
+    let lang = config.lang;
     let result = match args[..] {
-        [] => run(false),
-        ["--reset-position"] => run(true),
-        ["--png", path] => export_png(path),
+        [] => run(&config, false),
+        ["--reset-position"] => run(&config, true),
+        ["--png", path] => export_png(&config, path),
         ["-h" | "--help"] => {
-            println!("{HELP}");
+            println!("{}", lang.pick(HELP_EN, HELP_PT));
             Ok(())
         }
         ["-V" | "--version"] => {
             println!("sys-monitor {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
-        _ => Err("opção inválida; veja sys-monitor --help".into()),
+        _ => Err(lang
+            .pick("invalid option; see sys-monitor --help", "opção inválida; veja sys-monitor --help")
+            .into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -69,9 +94,8 @@ fn hostname() -> String {
     rustix::system::uname().nodename().to_string_lossy().into_owned()
 }
 
-fn export_png(path: &str) -> Result<()> {
-    let config = Config::load();
-    let fonts = Fonts::load()?;
+fn export_png(config: &Config, path: &str) -> Result<()> {
+    let fonts = Fonts::load(config.lang)?;
     let mut metrics = Metrics::new();
     let interval = Duration::from_millis(100);
     for _ in 0..HISTORY {
@@ -81,6 +105,7 @@ fn export_png(path: &str) -> Result<()> {
     let frame = render::render(&View {
         metrics: &metrics,
         fonts: &fonts,
+        lang: config.lang,
         hostname: &hostname(),
         scale: config.scale.unwrap_or(2.0),
         opacity: config.opacity,
@@ -97,12 +122,14 @@ struct Drag {
     moved: bool,
 }
 
-fn run(reset_position: bool) -> Result<()> {
-    let config = Config::load();
-    let Some(mut window) = Window::open()? else {
-        return Err("já existe um sys-monitor em execução".into());
+fn run(config: &Config, reset_position: bool) -> Result<()> {
+    let Some(mut window) = Window::open(config.lang)? else {
+        return Err(config
+            .lang
+            .pick("sys-monitor is already running", "já existe um sys-monitor em execução")
+            .into());
     };
-    let fonts = Fonts::load()?;
+    let fonts = Fonts::load(config.lang)?;
     let hostname = hostname();
     let scale = config.scale.unwrap_or_else(|| window.system_scale());
     let interval = Duration::from_millis(config.interval_ms);
@@ -163,7 +190,10 @@ fn run(reset_position: bool) -> Result<()> {
                         }
                         saved = Some(position);
                         if let Err(e) = config::save_position(position) {
-                            eprintln!("sys-monitor: não foi possível salvar a posição: {e}");
+                            let msg = config
+                                .lang
+                                .pick("could not save the position", "não foi possível salvar a posição");
+                            eprintln!("sys-monitor: {msg}: {e}");
                         }
                     } else if render::hits_close(logical(e.event_x, e.event_y)) {
                         return Ok(());
@@ -197,6 +227,7 @@ fn run(reset_position: bool) -> Result<()> {
             let frame = render::render(&View {
                 metrics: &metrics,
                 fonts: &fonts,
+                lang: config.lang,
                 hostname: &hostname,
                 scale,
                 opacity: config.opacity,

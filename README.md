@@ -6,7 +6,7 @@ A desktop widget for Linux, written in Rust, that shows CPU, memory and disk usa
 - **Memory:** usage, history and swap
 - **Disk:** read and write rates of the physical disks, and how full each volume is, with a warning from 85%
 
-The widget's interface is in Brazilian Portuguese.
+The interface is available in English (default) and Brazilian Portuguese; see [Configure](#configure).
 
 ## Run
 
@@ -36,10 +36,20 @@ All you need is Rust 1.88 or newer. There is no dependency on GTK or any `-dev` 
 Optional file `~/.config/sys-monitor/config`, read at startup:
 
 ```ini
+language = en        # en (default) or pt
 scale = 1.25         # default: follows the system DPI
 opacity = 0.92       # from 0.1 to 1.0
 interval_ms = 1000   # time between readings
 ```
+
+For example, to switch the widget, `--help` and messages to Portuguese:
+
+```sh
+mkdir -p ~/.config/sys-monitor
+echo "language = pt" >> ~/.config/sys-monitor/config
+```
+
+Restart the widget to apply changes.
 
 ## Compatibility
 
@@ -54,4 +64,5 @@ The widget uses an X11 window of type `DESKTOP`, which stays below other windows
 | `src/render.rs` | draws the widget |
 | `src/text.rs` | fonts and text |
 | `src/window.rs` | X11 window |
+| `src/i18n.rs` | languages and number formatting |
 | `src/config.rs` | configuration and saved position |
