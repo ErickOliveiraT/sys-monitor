@@ -2,6 +2,10 @@
 
 A desktop widget for Linux, written in Rust, that shows CPU, memory and disk usage.
 
+<p align="center">
+  <img src="docs/screenshot.png" alt="sys-monitor widget showing CPU, memory and disk usage">
+</p>
+
 - **CPU:** total usage, history, per-core usage, average frequency and temperature
 - **Memory:** usage, history and swap
 - **Disk:** read and write rates of the physical disks, and how full each volume is, with a warning from 85%
